@@ -13,10 +13,7 @@ import {
 } from './lib/router.ts';
 import type {
   AcademySettings,
-  ArabicLetterMasteryRecord,
   ErpBootstrapData,
-  GameAttemptRecord,
-  QuizAttemptRecord,
   SessionUser,
 } from './types.ts';
 import { PublicHomePage } from './components/PublicHomePage.tsx';
@@ -31,37 +28,6 @@ import { ArabicLettersModule } from './components/ArabicLettersModule.tsx';
 import { ParentStudentPortal } from './components/portals/ParentStudentPortal.tsx';
 import { NotFoundPage } from './components/NotFoundPage.tsx';
 import { FirestoreErrorBoundary } from './components/shared/FirestoreErrorBoundary.tsx';
-
-const GUEST_SESSION_USER: SessionUser = {
-  uid: 'guest',
-  role: 'member',
-  name: 'Guest Explorer',
-  email: '',
-  studentId: null,
-  teacherId: null,
-  authSource: 'firebase',
-};
-
-const GUEST_QUIZ_KEY = 'aqa_guest_quiz_attempts_v1';
-const GUEST_GAME_KEY = 'aqa_guest_game_attempts_v1';
-
-function readGuestStorage<T>(key: string): T[] {
-  try {
-    const raw = window.localStorage.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeGuestStorage<T>(key: string, items: T[]): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(items.slice(0, 60)));
-  } catch {
-    // ignore storage quota errors
-  }
-}
 
 export default function App() {
   const [booting, setBooting] = useState(true);
@@ -88,13 +54,6 @@ export default function App() {
   const [liveConnected, setLiveConnected] = useState(false);
   const [lastSynced, setLastSynced] = useState('');
   const [toast, setToast] = useState('');
-  const [guestQuizAttempts, setGuestQuizAttempts] = useState<QuizAttemptRecord[]>(() =>
-    readGuestStorage<QuizAttemptRecord>(GUEST_QUIZ_KEY)
-  );
-  const [guestGameAttempts, setGuestGameAttempts] = useState<GameAttemptRecord[]>(() =>
-    readGuestStorage<GameAttemptRecord>(GUEST_GAME_KEY)
-  );
-  const [guestMastery] = useState<ArabicLetterMasteryRecord[]>([]);
   const toastTimerRef = useRef<number | null>(null);
   const intendedPathRef = useRef<string | null>(null);
 
@@ -188,33 +147,7 @@ export default function App() {
       startedAt: string;
       completedAt?: string;
     }) => {
-      if (!user) {
-        const pct = Math.round((attempt.correctAnswers / Math.max(1, attempt.totalQuestions)) * 100);
-        const guestEntry: QuizAttemptRecord = {
-          id: Date.now(),
-          userUid: 'guest',
-          studentId: null,
-          studentName: attempt.studentName,
-          activityType: 'Quiz',
-          quizTitle: attempt.quizTitle,
-          category: attempt.category,
-          level: attempt.level,
-          totalQuestions: attempt.totalQuestions,
-          correctAnswers: attempt.correctAnswers,
-          incorrectAnswers: Math.max(0, attempt.totalQuestions - attempt.correctAnswers),
-          percentage: pct,
-          durationSec: attempt.durationSec,
-          status: attempt.status,
-          attemptNumber: guestQuizAttempts.length + 1,
-          playedAt: new Date().toLocaleDateString('en-CA'),
-        };
-        setGuestQuizAttempts((prev) => {
-          const next = [guestEntry, ...prev];
-          writeGuestStorage(GUEST_QUIZ_KEY, next);
-          return next;
-        });
-        return;
-      }
+      if (!user) return;
       try {
         await apiFetch('/api/erp/quiz-attempts', {
           method: 'POST',
@@ -228,7 +161,7 @@ export default function App() {
         showToast(err?.message || 'Could not save quiz score');
       }
     },
-    [user, guestQuizAttempts.length, fetchBootstrap, showToast]
+    [user, fetchBootstrap, showToast]
   );
 
   const recordGameOrLetterAttempt = useCallback(
@@ -249,33 +182,7 @@ export default function App() {
       startedAt: string;
       completedAt?: string;
     }) => {
-      if (!user) {
-        const guestEntry: GameAttemptRecord = {
-          id: Date.now(),
-          userUid: 'guest',
-          studentId: null,
-          studentName: attempt.studentName,
-          activityType: attempt.activityType,
-          gameName: attempt.gameName,
-          category: attempt.category,
-          levelLabel: attempt.levelLabel,
-          score: attempt.score,
-          totalItems: attempt.totalItems,
-          correctItems: attempt.correctItems,
-          percentage: attempt.percentage ?? attempt.score,
-          status: attempt.status,
-          attemptNumber: guestGameAttempts.length + 1,
-          durationSec: attempt.durationSec,
-          achievement: attempt.achievement || '',
-          playedAt: new Date().toLocaleDateString('en-CA'),
-        };
-        setGuestGameAttempts((prev) => {
-          const next = [guestEntry, ...prev];
-          writeGuestStorage(GUEST_GAME_KEY, next);
-          return next;
-        });
-        return;
-      }
+      if (!user) return;
       try {
         await apiFetch('/api/erp/game-attempts', {
           method: 'POST',
@@ -286,7 +193,7 @@ export default function App() {
         showToast(err?.message || 'Could not save activity session');
       }
     },
-    [user, guestGameAttempts.length, fetchBootstrap, showToast]
+    [user, fetchBootstrap, showToast]
   );
 
   useEffect(() => {
@@ -294,13 +201,11 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Sync any active verified Firebase user into Firestore registered_users directory
+  // Sync any active verified Firebase user into Firestore registered_users directory (strictly member role)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser && fbUser.email && fbUser.emailVerified) {
-        const role =
-          fbUser.email.toLowerCase() === 'info.ahlulquranacademy@gmail.com' ? 'owner' : 'member';
-        void syncRegisteredUserToFirestore(fbUser, role);
+        void syncRegisteredUserToFirestore(fbUser, 'member');
       }
     });
     return () => unsub();
@@ -483,69 +388,6 @@ export default function App() {
     }
 
     if (!user) {
-      // Allow public visitors to play Games, 30-Level Quizzes, and Arabic Letters directly without login
-      if (route.kind === 'games') {
-        return (
-          <LearningGames
-            user={GUEST_SESSION_USER}
-            logoUrl={settings.logoUrl}
-            academyName={settings.academyName}
-            clockText={clockText}
-            students={[]}
-            gameAttempts={guestGameAttempts}
-            onGameAttempt={recordGameOrLetterAttempt}
-            onOpenArabicLetters={() => navigateTo('/arabic-letters')}
-            onGoHome={() => navigateTo('/')}
-            onLogout={() => {
-              intendedPathRef.current = '/games';
-              navigateTo('/student-login');
-            }}
-            isGuest
-          />
-        );
-      }
-
-      if (route.kind === 'quizzes') {
-        return (
-          <QuranQuiz
-            user={GUEST_SESSION_USER}
-            logoUrl={settings.logoUrl}
-            academyName={settings.academyName}
-            students={[]}
-            quizAttempts={guestQuizAttempts}
-            onAttemptComplete={recordQuizAttempt}
-            onGoHome={() => navigateTo('/')}
-            onLogout={() => {
-              intendedPathRef.current = '/quizzes';
-              navigateTo('/student-login');
-            }}
-            isGuest
-          />
-        );
-      }
-
-      if (route.kind === 'arabic-letters') {
-        return (
-          <ArabicLettersModule
-            user={GUEST_SESSION_USER}
-            logoUrl={settings.logoUrl}
-            academyName={settings.academyName}
-            clockText={clockText}
-            students={[]}
-            masteryRecords={guestMastery}
-            letterAttempts={guestGameAttempts.filter((g) => g.activityType === 'Arabic Letters')}
-            onRefresh={async () => {}}
-            onRecordActivity={recordGameOrLetterAttempt}
-            onGoHome={() => navigateTo('/')}
-            onLogout={() => {
-              intendedPathRef.current = '/arabic-letters';
-              navigateTo('/student-login');
-            }}
-            isGuest
-          />
-        );
-      }
-
       if (route.kind === 'student-portal-login' || route.kind === 'student-dashboard') {
         return (
           <StudentPortalLoginView
@@ -562,7 +404,13 @@ export default function App() {
         );
       }
 
-      if (route.kind === 'student-login') {
+      if (
+        route.kind === 'student-login' ||
+        route.kind === 'games' ||
+        route.kind === 'quizzes' ||
+        route.kind === 'arabic-letters' ||
+        route.kind === 'choose'
+      ) {
         return (
           <StudentGamesLoginView
             logoUrl={settings.logoUrl}

@@ -130,7 +130,7 @@ export const StudentGamesLoginView: React.FC<StudentGamesLoginViewProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1 text-[#fde047]">
                   <Star className="h-3.5 w-3.5 fill-[#fde047]" />
-                  Guest Member Access
+                  Google Member Access
                 </span>
               </div>
             </div>
@@ -162,7 +162,7 @@ export const StudentGamesLoginView: React.FC<StudentGamesLoginViewProps> = ({
                   One-Click Google Access
                 </span>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#334155]">
-                  Sign in with your Google account to unlock Educational Games, 30-Level Islamic Quizzes, and Arabic Letters immediately as a guest member.
+                  Sign in with your Google account to unlock Educational Games, 30-Level Islamic Quizzes, and Arabic Letters.
                 </p>
               </div>
 

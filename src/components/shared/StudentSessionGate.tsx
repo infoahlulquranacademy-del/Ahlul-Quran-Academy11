@@ -61,8 +61,7 @@ export function ActiveStudentBanner({
   onSwitchStudent?: () => void;
   rightSlot?: React.ReactNode;
 }) {
-  const isGuest = student.id === 0 && student.studentCode === 'GUEST';
-  const isMember = student.id === 0 && !isGuest;
+  const isMember = student.id === 0;
   return (
     <div className="card-3d-playful flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
       <div className="flex items-center gap-3">
@@ -70,7 +69,7 @@ export function ActiveStudentBanner({
         <div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1e40af]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#d4a437]" />
-            {isGuest ? 'Open Explorer Mode' : isMember ? 'Google Guest Member' : 'Verified Active Student'} · {activityLabel}
+            {isMember ? 'Google Member' : 'Verified Active Student'} · {activityLabel}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm font-bold text-[#0b1b3d]">
             <span>{student.name}</span>
@@ -127,20 +126,20 @@ export const StudentSessionGate: React.FC<StudentSessionGateProps> = ({
   const [search, setSearch] = useState('');
   const [candidate, setCandidate] = useState<StudentRecord | null>(null);
 
-  // Outside Google Members & Public Explorers immediately enter Games/Quizzes/Letters with a synthetic guest profile
+  // Outside Google Members immediately enter Games/Quizzes/Letters with their verified Google profile
   useEffect(() => {
     if (user.role === 'member') {
       onConfirmStudent({
         id: 0,
-        studentCode: user.uid === 'guest' ? 'GUEST' : 'MEMBER',
-        name: user.name || 'Guest Explorer',
+        studentCode: 'GOOGLE',
+        name: user.name || 'Google Member',
         age: null,
         parent: '',
         country: '',
         timezone: 'UTC',
         language: 'en',
         course: 'Noorani Qaida',
-        currentLevel: 'Open Access',
+        currentLevel: 'Google Member Access',
         status: 'active',
         days: '',
         time: '',
@@ -149,7 +148,7 @@ export const StudentSessionGate: React.FC<StudentSessionGateProps> = ({
         addedBy: 'owner',
       });
     }
-  }, [user.role, user.uid, user.name, onConfirmStudent]);
+  }, [user.role, user.name, onConfirmStudent]);
 
   // Enrolled Academy Students automatically lock into their own verified ERP student record
   useEffect(() => {

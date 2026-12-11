@@ -168,12 +168,12 @@ export interface FirebaseResolvedDetails {
 
 /**
  * Resolves Google / Firebase sign-in.
- * Only allows Owner promotion when portal === 'owner' and email matches verified getOwnerEmail().
- * Otherwise assigns strictly Outside Member (`role: 'member'`), never creating ERP student rows.
+ * Strictly assigns Outside Member (`role: 'member'`) for Games & Quizzes only,
+ * never creating ERP student rows and never granting Admin/Staff ERP access.
  */
 export async function resolveFirebaseSignIn(
   idToken: string,
-  portal: 'member' | 'student' | 'owner' = 'member'
+  _portal: 'member' | 'student' = 'member'
 ): Promise<FirebaseResolvedDetails | null> {
   const decoded = await adminAuth.verifyIdToken(idToken);
   const email = (decoded.email || '').trim().toLowerCase();
@@ -184,12 +184,7 @@ export async function resolveFirebaseSignIn(
     return null;
   }
 
-  const isOwnerEmail = email === getOwnerEmail();
-  if (portal === 'owner' && !isOwnerEmail) {
-    return null;
-  }
-
-  const assignedRole: UserRole = portal === 'owner' && isOwnerEmail ? 'owner' : 'member';
+  const assignedRole: UserRole = 'member';
   const rawName = typeof decoded.name === 'string' ? decoded.name.trim().slice(0, 120) : '';
   const fallbackName = email.split('@')[0].replace(/[._-]+/g, ' ').trim().slice(0, 80) || 'Member';
   const displayName = rawName || fallbackName;

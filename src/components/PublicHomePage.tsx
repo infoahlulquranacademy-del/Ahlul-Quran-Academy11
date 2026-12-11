@@ -606,7 +606,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
   const heroPrimaryBtn = getButton('hero_primary_cta', 'Book a Free Trial', '#registration');
   const heroSecondaryBtn = getButton(
     'hero_secondary_cta',
-    'Play Games Free',
+    'Play Games & Quizzes',
     '/games'
   );
 
@@ -890,7 +890,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
                     blockId: 'hero_secondary_cta',
                     label: 'Hero Secondary Button',
                     kind: 'button',
-                    defaultValue: 'Play Games Free',
+                    defaultValue: 'Play Games & Quizzes',
                     defaultLinkUrl: '/games',
                   }}
                 >
@@ -1518,13 +1518,13 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
                   label: 'Games Showcase Description',
                   kind: 'text',
                   defaultValue:
-                    'Anyone can jump right into QuranEra-inspired Arabic games, sliding puzzles, Arabic Letters Safari, and 30-level quizzes with no login required—or sign in with Google or your Student Portal passcode to sync progress.',
+                    'Sign in with Google to play QuranEra-inspired Arabic games, sliding puzzles, Arabic Letters Safari, and 30-level quizzes—or sign in with your Student Portal passcode to sync progress to your academy profile.',
                 }}
               >
                 <p className="mt-3 text-base leading-relaxed text-[#dbeafe]">
                   {getText(
                     'games_section_desc',
-                    'Anyone can jump right into QuranEra-inspired Arabic games, sliding puzzles, Arabic Letters Safari, and 30-level quizzes with no login required—or sign in with Google or your Student Portal passcode to sync progress.'
+                    'Sign in with Google to play QuranEra-inspired Arabic games, sliding puzzles, Arabic Letters Safari, and 30-level quizzes—or sign in with your Student Portal passcode to sync progress to your academy profile.'
                   )}
                 </p>
               </EditableSlot>

@@ -591,13 +591,13 @@ async function startServer() {
     }
   });
 
-  // Google Auth for Outside Members & verified Owner Admin sign-in
+  // Google Auth exclusively for Outside Games & Quizzes Members (never Admin/Staff ERP)
   app.post('/api/auth/firebase', async (req, res) => {
     try {
       const portal = cleanStr(req.body?.portal, 24);
-      if (portal !== 'member' && portal !== 'student' && portal !== 'owner') {
+      if (portal !== 'member' && portal !== 'student') {
         res.status(403).json({
-          error: 'Google sign-in is not allowed for this portal.',
+          error: 'Google sign-in is only enabled for Games & Quizzes members.',
         });
         return;
       }
@@ -606,13 +606,10 @@ async function startServer() {
         res.status(400).json({ error: 'Missing Google sign-in token.' });
         return;
       }
-      const resolved = await resolveFirebaseSignIn(idToken, portal as 'member' | 'student' | 'owner');
+      const resolved = await resolveFirebaseSignIn(idToken, portal as 'member' | 'student');
       if (!resolved) {
         res.status(403).json({
-          error:
-            portal === 'owner'
-              ? 'Admin Google sign-in is restricted to the academy owner email (info.ahlulquranacademy@gmail.com).'
-              : 'Google sign-in requires a valid verified email address.',
+          error: 'Google sign-in requires a valid verified email address.',
         });
         return;
       }

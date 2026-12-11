@@ -1,0 +1,8 @@
+{
+  "name": "Ahlul Quran Academy ERP",
+  "description": "Real-time online Quran academy management ERP with role-based access for Owner and Teachers, plus interactive Quran Learning Games.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

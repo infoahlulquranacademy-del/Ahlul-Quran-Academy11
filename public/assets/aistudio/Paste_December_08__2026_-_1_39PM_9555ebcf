@@ -1,0 +1,398 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Award, BookOpen, Pencil, User, CheckCircle2, Lock, Mail, MessageCircle, Phone, RotateCcw, Send, Star, Trophy, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import logo from "@/assets/logo.png.asset.json";
+import { calculateScore, CHALLENGE_COUNT, getChallenge, getLevel, isChallengeUnlocked, isRunComplete, type PreparedQuestion } from "@/data/questions";
+import { QuestionIllustration } from "@/components/quiz/QuestionIllustration";
+import { MilestoneCertificate } from "@/components/quiz/MilestoneCertificate";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Ahlul Quran Academy — 30-Level Quran Quiz & Certificates" },
+      { name: "description", content: "Ahlul Quran Academy quiz: 300 illustrated questions across 30 levels, plus six 50-question certificate challenges." },
+      { property: "og:title", content: "Ahlul Quran Academy — Illustrated Quran Quiz" },
+      { property: "og:description", content: "Practise any of 30 levels and earn six professional certificates by completing 50-question challenges." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Index,
+});
+
+const EMAIL = "info@ahlulquranacademy.com";
+const PHONE = "+92 311 1137113";
+type Run = { kind: "level"; level: number } | { kind: "challenge"; challenge: number };
+type View =
+  | { kind: "home" }
+  | { kind: "quiz"; run: Run }
+  | { kind: "result"; run: Run; answers: string[] }
+  | { kind: "cert"; level: number; score: number };
+type ScoreRecord = Record<string, number>;
+
+function readScores(): ScoreRecord {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem("aqa-level-scores") || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => typeof value === "number" && value >= 0 && value <= 10));
+  } catch {
+    return {};
+  }
+}
+function readEarned(): number[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem("aqa-earned-certificates") || "[]");
+    return Array.isArray(parsed) ? parsed.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= CHALLENGE_COUNT) : [];
+  } catch {
+    return [];
+  }
+}
+function runQuestions(run: Run): PreparedQuestion[] {
+  return run.kind === "level" ? getLevel(run.level).questions : getChallenge(run.challenge).questions;
+}
+function runTitle(run: Run): string {
+  if (run.kind === "level") return `Level ${run.level} · ${getLevel(run.level).tier}`;
+  const { startLevel, endLevel } = getChallenge(run.challenge);
+  return `Certificate ${run.challenge} · Levels ${startLevel}–${endLevel}`;
+}
+
+function Index() {
+  const [view, setView] = useState<View>({ kind: "home" });
+  const [name, setName] = useState("");
+  const [scores, setScores] = useState<ScoreRecord>({});
+  const [earned, setEarned] = useState<number[]>([]);
+  const [pending, setPending] = useState<null | Run | "edit">(null);
+
+  useEffect(() => {
+    setName(localStorage.getItem("aqa-name") || "");
+    setScores(readScores());
+    setEarned(readEarned());
+    // Old per-level progress no longer controls certificates.
+    localStorage.removeItem("aqa-unlocked");
+  }, []);
+
+  const start = (run: Run) => {
+    if (run.kind === "challenge" && !isChallengeUnlocked(run.challenge, earned)) return;
+    if (!name) setPending(run);
+    else setView({ kind: "quiz", run });
+  };
+  const leaveQuiz = () => {
+    if (view.kind === "quiz" && view.run.kind === "challenge" && !window.confirm("Leaving now cancels this certificate challenge. You will need to start all 50 questions again. Leave?")) return;
+    setView({ kind: "home" });
+  };
+  const submitAnswers = (run: Run, answers: string[]) => {
+    if (!isRunComplete(runQuestions(run), answers)) return;
+    if (run.kind === "challenge" && !isChallengeUnlocked(run.challenge, earned)) return;
+    if (run.kind === "level") {
+      const updated = { ...scores, [run.level]: Math.max(scores[run.level] ?? 0, calculateScore(runQuestions(run), answers)) };
+      setScores(updated);
+      localStorage.setItem("aqa-level-scores", JSON.stringify(updated));
+    } else if (!earned.includes(run.challenge)) {
+      const updated = [...earned, run.challenge].sort((a, b) => a - b);
+      setEarned(updated);
+      localStorage.setItem("aqa-earned-certificates", JSON.stringify(updated));
+    }
+    setView({ kind: "result", run, answers });
+  };
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [view]);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <Header name={name} onEditName={() => setPending("edit")} onHome={leaveQuiz} />
+      {pending !== null && (
+        <NameDialog
+          initial={name}
+          onCancel={() => setPending(null)}
+          onSave={(studentName) => {
+            setName(studentName);
+            localStorage.setItem("aqa-name", studentName);
+            const run = pending;
+            setPending(null);
+            if (run !== "edit") setView({ kind: "quiz", run });
+          }}
+        />
+      )}
+      {view.kind === "home" && <Home scores={scores} earned={earned} onStart={start} />}
+      {view.kind === "quiz" && <Quiz key={JSON.stringify(view.run)} run={view.run} onExit={leaveQuiz} onSubmit={(answers) => submitAnswers(view.run, answers)} />}
+      {view.kind === "result" && (
+        <Result
+          run={view.run}
+          answers={view.answers}
+          onCertificate={(score) => view.run.kind === "challenge" && setView({ kind: "cert", level: view.run.challenge * 5, score })}
+          onNext={() => view.run.kind === "level" && view.run.level < 30 && setView({ kind: "quiz", run: { kind: "level", level: view.run.level + 1 } })}
+          onRetry={() => setView({ kind: "quiz", run: view.run })}
+          onHome={() => setView({ kind: "home" })}
+        />
+      )}
+      {view.kind === "cert" && (
+        <MilestoneCertificate
+          name={name}
+          onEditName={() => setPending("edit")}
+          level={view.level}
+          score={view.score}
+          onNext={() => {
+            const next = view.level / 5 + 1;
+            setView(next <= CHALLENGE_COUNT ? { kind: "quiz", run: { kind: "challenge", challenge: next } } : { kind: "home" });
+          }}
+          onHome={() => setView({ kind: "home" })}
+        />
+      )}
+      <Footer />
+      <Button asChild size="icon" className="fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-gold-gradient text-primary-foreground shadow-gold print:hidden [&_svg]:size-7">
+        <a href="https://wa.me/923111137113" target="_blank" rel="noopener noreferrer" aria-label="Contact Ahlul Quran Academy on WhatsApp" title="WhatsApp">
+          <MessageCircle aria-hidden="true" />
+        </a>
+      </Button>
+    </div>
+  );
+}
+
+function NameDialog({ initial, onSave, onCancel }: { initial: string; onSave: (name: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(initial);
+  const valid = value.trim().length >= 2;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
+      <form
+        onSubmit={(event) => { event.preventDefault(); if (valid) onSave(value.trim()); }}
+        className="w-full max-w-md rounded-3xl border-2 border-gold/60 bg-card p-8 text-center shadow-gold"
+      >
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-gold-gradient"><User className="h-8 w-8 text-primary-foreground" /></div>
+        <h2 className="mt-4 text-2xl font-extrabold text-gold-gradient">Student Name</h2>
+        <p className="mt-2 text-sm font-semibold text-muted-foreground">This name will be printed on all your certificates. You can change it anytime.</p>
+        <input autoFocus value={value} maxLength={40} onChange={(event) => setValue(event.target.value)} placeholder="Enter full name" className="mt-6 w-full rounded-xl border-2 border-input bg-secondary px-4 py-3 text-center text-lg font-bold outline-none focus:border-gold" />
+        <div className="mt-6 flex justify-center gap-3">
+          <Button variant="ghost" size="lg" type="button" onClick={onCancel} className="rounded-xl border border-border px-6 py-3 font-bold">Cancel</Button>
+          <Button variant="ghost" size="lg" disabled={!valid} className="rounded-xl bg-gold-gradient px-8 py-3 font-bold text-primary-foreground disabled:opacity-40">Save & Continue</Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Header({ onHome, name, onEditName }: { onHome: () => void; name: string; onEditName: () => void }) {
+  return (
+    <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <Button variant="ghost" size="lg" onClick={onHome} className="h-auto min-w-0 justify-start whitespace-normal px-0 text-left">
+          <img src={logo.url} alt="Ahlul Quran Academy logo" className="h-11 w-11 rounded-full ring-2 ring-gold" />
+          <span className="font-display text-lg font-extrabold text-gold-gradient sm:text-xl">AHLUL QURAN ACADEMY</span>
+        </Button>
+        <div className="flex items-center gap-2">
+          <Link to="/games" className="rounded-full bg-gold-gradient px-3 py-2 text-xs font-bold text-primary-foreground sm:px-4 sm:text-sm">Kids Games</Link>
+          <Button variant="ghost" size="lg" onClick={onEditName} className="flex items-center gap-2 rounded-full border border-gold/50 bg-secondary px-4 py-2 text-sm font-bold text-gold">
+            <User className="h-4 w-4" /><span className="max-w-32 truncate">{name || "Set Name"}</span><Pencil className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Home({ scores, earned, onStart }: { scores: Record<string, number>; earned: number[]; onStart: (run: Run) => void }) {
+  return (
+    <>
+      <section className="relative overflow-hidden bg-hero">
+        <div className="pointer-events-none absolute -right-40 -top-40 h-[40rem] w-[40rem] rounded-full border border-gold/20 spin-slow" />
+        <div className="pointer-events-none absolute -right-20 -top-20 h-[30rem] w-[30rem] rounded-full border border-dashed border-gold/20 spin-slow" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 md:grid-cols-2 md:py-24">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-secondary px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-gold">
+              <Star className="h-3.5 w-3.5" /> Illustrated Quran Quiz Challenge
+            </span>
+            <h1 className="mt-6 text-4xl font-extrabold leading-tight sm:text-6xl">Learn. Play. <span className="text-gold-gradient">Earn Your Certificate.</span></h1>
+            <p className="mt-5 max-w-lg text-lg font-semibold text-muted-foreground">Explore 300 unique illustrated questions across 30 levels. Practise any level freely, then complete all five levels of a block — 50 questions in one sitting — to earn an increasingly prestigious academy certificate.</p>
+            <div className="mt-8 flex flex-wrap gap-4">
+              <Button variant="ghost" size="lg" onClick={() => onStart({ kind: "challenge", challenge: [1, 2, 3, 4, 5, 6].find((c) => !earned.includes(c)) ?? 1 })} className="rounded-xl bg-gold-gradient px-8 py-4 font-display text-lg font-extrabold text-primary-foreground shadow-gold transition hover:scale-105">Earn a Certificate</Button>
+              <a href="#certificates" className="rounded-xl border-2 border-gold px-8 py-4 font-display text-lg font-bold text-gold transition hover:bg-secondary">View Certificates</a>
+            </div>
+            <div className="mt-10 grid max-w-md grid-cols-3 gap-4">
+              {[["300", "Questions"], ["30", "Levels"], ["6", "Certificates"]].map(([number, label]) => (
+                <div key={label} className="rounded-xl border border-border bg-card/60 p-3 text-center shadow-3d"><div className="font-display text-2xl font-extrabold text-gold">{number}</div><div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</div></div>
+              ))}
+            </div>
+          </div>
+          <div className="perspective flex justify-center">
+            <div className="float-3d relative w-full max-w-md">
+              <div className="absolute inset-0 -z-10 translate-y-8 scale-90 rounded-3xl bg-gold/30 blur-3xl" />
+              <div className="rotate-[-4deg] rounded-2xl bg-gold-gradient p-2 shadow-3d">
+                <div className="rounded-xl border-2 border-gold bg-navy px-6 py-8 text-center">
+                  <Award className="mx-auto h-12 w-12 text-gold" />
+                  <div className="mt-2 text-[10px] font-bold tracking-[0.4em] text-gold">AHLUL QURAN ACADEMY</div>
+                  <div className="mt-2 font-display text-2xl font-extrabold text-gold-gradient">Five-Level Achievement</div>
+                  <div className="mx-auto mt-4 w-3/4 border-b border-gold pb-1 font-script text-3xl text-gold">Your Name</div>
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    {[["50", "Questions"], ["6", "Awards"], ["A+", "Grade"]].map(([value, label]) => (
+                      <div key={label} className="rounded-lg border border-gold/40 bg-card/60 py-2"><div className="font-display font-extrabold text-gold">{value}</div><div className="text-[10px] font-bold uppercase text-muted-foreground">{label}</div></div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="absolute -right-4 -top-6 flex h-20 w-20 rotate-12 items-center justify-center rounded-full bg-gold-gradient shadow-gold"><Trophy className="h-10 w-10 text-primary-foreground" /></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="certificates" className="mx-auto max-w-6xl px-4 pt-16">
+        <h2 className="text-center text-3xl font-extrabold sm:text-4xl">Certificate <span className="text-gold-gradient">Challenges</span></h2>
+        <p className="mx-auto mt-2 max-w-2xl text-center font-semibold text-muted-foreground">Answer all 50 questions of five levels in one sitting. If you leave midway, the challenge starts again from the first question. Each certificate opens the next one.</p>
+        <div className="perspective mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: CHALLENGE_COUNT }, (_, index) => index + 1).map((challenge) => {
+            const { startLevel, endLevel } = getChallenge(challenge);
+            const open = isChallengeUnlocked(challenge, earned);
+            const done = earned.includes(challenge);
+            return (
+              <div key={challenge} className={`relative rounded-2xl border p-6 shadow-3d ${open ? "border-gold/50 bg-card" : "border-border bg-muted/50 opacity-60"}`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Certificate {challenge}</span>
+                  {done ? <CheckCircle2 className="h-5 w-5 text-success" aria-label="Earned" /> : open ? <Award className="h-5 w-5 text-gold" /> : <Lock className="h-5 w-5 text-gold" aria-label="Locked" />}
+                </div>
+                <div className="mt-2 font-display text-2xl font-extrabold text-gold">Levels {startLevel}–{endLevel}</div>
+                <div className="mt-1 text-sm font-semibold text-muted-foreground">50 questions · one sitting</div>
+                {!open && <div className="mt-3 text-xs font-bold text-muted-foreground">Earn Certificate {challenge - 1} to unlock</div>}
+                <Button variant="ghost" size="lg" disabled={!open} onClick={() => onStart({ kind: "challenge", challenge })} className="mt-5 w-full rounded-xl bg-gold-gradient px-4 py-3 font-bold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-40">
+                  {done ? "Play Again" : "Start Challenge"}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section id="levels" className="mx-auto max-w-6xl px-4 py-16">
+        <h2 className="text-center text-3xl font-extrabold sm:text-4xl">Practise Any <span className="text-gold-gradient">Level</span></h2>
+        <p className="mt-2 text-center font-semibold text-muted-foreground">Play any level as often as you like. Your best practice score is shown. Certificates come only from the challenges above.</p>
+        {(["Easy", "Medium", "Hard"] as const).map((tier, tierIndex) => (
+          <div key={tier} className="mt-10">
+            <h3 className="mb-4 flex items-center gap-2 text-xl font-bold text-gold"><BookOpen className="h-5 w-5" /> {tier}</h3>
+            <div className="perspective grid grid-cols-2 gap-4 sm:grid-cols-5">
+              {Array.from({ length: 10 }, (_, index) => tierIndex * 10 + index + 1).map((level) => {
+                const score = scores[level];
+                return (
+                  <Button variant="ghost" size="lg" key={level} onClick={() => onStart({ kind: "level", level })} className="h-auto flex-col whitespace-normal group relative rounded-2xl border border-gold/50 bg-card p-5 text-center shadow-3d transition duration-300 hover:-translate-y-2 hover:[transform:rotateX(10deg)] hover:shadow-gold">
+                    <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Level</div>
+                    <div className="font-display text-3xl font-extrabold text-gold">{level}</div>
+                    <div className="mt-1 flex justify-center text-gold">{score !== undefined ? <span className="flex items-center gap-1 text-xs font-bold text-success"><CheckCircle2 className="h-4 w-4" />{score}/10</span> : <Star className="h-4 w-4" />}</div>
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
+
+function Quiz({ run, onSubmit, onExit }: { run: Run; onSubmit: (answers: string[]) => void; onExit: () => void }) {
+  const [questions] = useState(() => runQuestions(run));
+  const total = questions.length;
+  const [index, setIndex] = useState(0);
+  const [answers, setAnswers] = useState<string[]>(() => Array(total).fill(""));
+  const question = questions[index];
+  const answered = answers[index] !== "";
+  const complete = isRunComplete(questions, answers);
+  const challengeLevel = run.kind === "challenge" ? getChallenge(run.challenge).startLevel + Math.floor(index / 10) : null;
+
+  if (!question) return null;
+
+  const choose = (optionId: string) => {
+    if (answered) return;
+    setAnswers((current) => current.map((answer, answerIndex) => (answerIndex === index ? optionId : answer)));
+  };
+
+  return (
+    <section className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
+      <div className="flex items-center justify-between gap-2 text-sm font-bold uppercase tracking-widest"><span className="text-gold">{runTitle(run)}</span><span className="text-muted-foreground">Question {index + 1} / {total}</span></div>
+      {challengeLevel !== null && <p className="mt-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Now on Level {challengeLevel} · do not leave until all 50 are answered</p>}
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-gold-gradient transition-all" style={{ width: `${(answers.filter(Boolean).length / total) * 100}%` }} /></div>
+      <div className="mt-6 rounded-3xl border border-gold/40 bg-card p-4 shadow-3d sm:p-8">
+        <QuestionIllustration key={question.id} image={question.image} question={question.q} />
+        <h2 className="mt-6 font-sans text-2xl font-extrabold leading-snug sm:text-3xl">{question.q}</h2>
+        <div className="mt-7 grid gap-4 sm:grid-cols-2">
+          {question.options.map((option, optionIndex) => {
+            const selected = answers[index] === option.id;
+            return (
+              <Button variant="ghost" size="lg" key={option.id} disabled={answered} onClick={() => choose(option.id)} aria-pressed={selected} className={`h-auto whitespace-normal flex items-center justify-start gap-3 rounded-xl border-2 p-4 text-left text-lg font-bold transition ${selected ? "border-gold bg-gold-gradient text-primary-foreground shadow-gold" : "border-border bg-secondary hover:border-gold"} ${answered && !selected ? "opacity-65" : ""}`}>
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display ${selected ? "bg-background text-gold" : "bg-accent text-gold"}`}>{"ABCD"[optionIndex]}</span>
+                {option.text}
+              </Button>
+            );
+          })}
+        </div>
+        {answered && <p className="mt-4 text-center text-xs font-bold uppercase tracking-wider text-muted-foreground">Answer saved · Use Previous or Next to review</p>}
+        <div className="mt-7 flex items-center justify-between">
+          <Button variant="ghost" size="lg" disabled={index === 0} onClick={() => setIndex(index - 1)} className="rounded-xl border border-border px-5 py-3 font-bold disabled:opacity-40">Previous</Button>
+          {index < total - 1 ? <Button variant="ghost" size="lg" disabled={!answered} onClick={() => setIndex(index + 1)} className="rounded-xl bg-gold-gradient px-6 py-3 font-bold text-primary-foreground disabled:opacity-40">Next</Button> : <span className="text-sm font-bold text-muted-foreground">{complete ? "All answered" : "Answer all questions"}</span>}
+        </div>
+      </div>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {answers.map((answer, answerIndex) => <Button variant="ghost" size="lg" key={questions[answerIndex]?.id ?? answerIndex} onClick={() => setIndex(answerIndex)} aria-label={`Go to question ${answerIndex + 1}`} className={`h-9 w-9 px-0 rounded-full text-sm font-bold ${answerIndex === index ? "ring-2 ring-gold" : ""} ${answer ? "bg-gold text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{answerIndex + 1}</Button>)}
+      </div>
+      <div className="mt-6 text-center"><Button variant="ghost" size="lg" onClick={onExit} className="text-sm font-bold text-muted-foreground underline">Leave quiz</Button></div>
+      {complete && (
+        <div className="mt-8 rounded-3xl border-2 border-gold bg-hero p-8 text-center shadow-gold">
+          <h3 className="text-2xl font-extrabold text-gold-gradient">Ready to Send?</h3>
+          <p className="mt-2 font-semibold text-muted-foreground">You have answered all {total} questions. Your answers are now locked.</p>
+          <Button variant="ghost" size="lg" onClick={() => onSubmit(answers)} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gold-gradient px-8 py-4 font-display text-lg font-extrabold text-primary-foreground transition hover:scale-105"><Send className="h-5 w-5" /> Submit Answers</Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Result({ run, answers, onCertificate, onNext, onRetry, onHome }: { run: Run; answers: string[]; onCertificate: (score: number) => void; onNext: () => void; onRetry: () => void; onHome: () => void }) {
+  const questions = runQuestions(run);
+  const right = calculateScore(questions, answers);
+  const isChallenge = run.kind === "challenge";
+  return (
+    <section className="mx-auto max-w-3xl px-4 py-12">
+      <div className="rounded-3xl border border-gold/40 bg-card p-8 text-center shadow-3d">
+        {isChallenge ? <Trophy className="mx-auto h-14 w-14 text-gold" /> : <CheckCircle2 className="mx-auto h-14 w-14 text-success" />}
+        <h2 className="mt-3 text-3xl font-extrabold">{runTitle(run)} Result</h2>
+        <p className="mt-2 font-semibold text-muted-foreground">{isChallenge ? "All five levels complete in one sitting! Your certificate is ready." : "Practice level complete. Certificates are earned through the 50-question challenges."}</p>
+        <div className="mt-6 grid grid-cols-2 gap-4">
+          <div className="rounded-2xl bg-success/15 p-5"><div className="font-display text-4xl font-extrabold text-success">{right}</div><div className="font-bold">Right</div></div>
+          <div className="rounded-2xl bg-destructive/15 p-5"><div className="font-display text-4xl font-extrabold text-destructive">{questions.length - right}</div><div className="font-bold">Wrong</div></div>
+        </div>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          {isChallenge && <Button variant="ghost" size="lg" onClick={() => onCertificate(right)} className="inline-flex items-center gap-2 rounded-xl bg-gold-gradient px-6 py-3 font-bold text-primary-foreground shadow-gold"><Award className="h-5 w-5" />View Certificate</Button>}
+          {run.kind === "level" && run.level < 30 && <Button variant="ghost" size="lg" onClick={onNext} className="inline-flex items-center gap-2 rounded-xl bg-gold-gradient px-6 py-3 font-bold text-primary-foreground shadow-gold"><BookOpen className="h-5 w-5" />Next Level</Button>}
+          <Button variant="ghost" size="lg" onClick={onRetry} className="inline-flex items-center gap-2 rounded-xl border border-gold px-6 py-3 font-bold text-gold"><RotateCcw className="h-5 w-5" />Retry</Button>
+          <Button variant="ghost" size="lg" onClick={onHome} className="rounded-xl border border-border px-6 py-3 font-bold">All Levels</Button>
+        </div>
+      </div>
+      <div className="mt-8 space-y-3">
+        {questions.map((question, questionIndex) => {
+          const correct = question.correctOptionId === answers[questionIndex];
+          const selected = question.options.find((option) => option.id === answers[questionIndex]);
+          const correctAnswer = question.options.find((option) => option.id === question.correctOptionId);
+          return (
+            <div key={question.id} className={`rounded-xl border-l-4 bg-card p-4 ${correct ? "border-success" : "border-destructive"}`}>
+              <div className="flex gap-2 font-bold">{correct ? <CheckCircle2 className="h-5 w-5 shrink-0 text-success" /> : <XCircle className="h-5 w-5 shrink-0 text-destructive" />}{questionIndex + 1}. {question.q}</div>
+              {!correct && <div className="ml-7 mt-1 text-sm font-semibold text-destructive">Your answer: {selected?.text || "Not answered"}</div>}
+              <div className="ml-7 mt-1 text-sm font-semibold text-success">Correct: {correctAnswer?.text}</div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="border-t border-border bg-hero">
+      <div className="mx-auto flex max-w-6xl flex-col items-center gap-5 px-4 py-12 text-center">
+        <img src={logo.url} alt="Ahlul Quran Academy" className="h-20 w-20 rounded-full ring-2 ring-gold" />
+        <div className="font-display text-2xl font-extrabold text-gold-gradient">AHLUL QURAN ACADEMY</div>
+        <div className="flex flex-col gap-3 font-bold sm:flex-row sm:gap-8"><a href={`mailto:${EMAIL}`} className="flex items-center gap-2 text-gold"><Mail className="h-5 w-5" />{EMAIL}</a><a href="tel:+923111137113" className="flex items-center gap-2 text-gold"><Phone className="h-5 w-5" />{PHONE}</a></div>
+        <p className="text-sm font-semibold text-muted-foreground">© {new Date().getFullYear()} Ahlul Quran Academy. All rights reserved.</p>
+      </div>
+    </footer>
+  );
+}

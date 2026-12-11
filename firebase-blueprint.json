@@ -1,0 +1,251 @@
+{
+  "entities": {
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Public contact form inquiry stored in Firestore for Admin review and email confirmation tracking.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "read"]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "readByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "email", "message", "status", "source", "createdAt", "updatedAt"]
+    },
+    "RegisteredUser": {
+      "title": "RegisteredUser",
+      "description": "Firebase Auth authenticated user synced automatically for Admin visibility.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "student", "owner"]
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastSignInAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "providerId", "role", "emailVerified", "createdAt", "lastSignInAt"]
+    },
+    "CmsBlock": {
+      "title": "CmsBlock",
+      "description": "WordPress-style CMS block override supporting live Ctrl+Click visual editing and dashboard edits.",
+      "type": "object",
+      "properties": {
+        "blockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["text", "button", "color", "image", "section"]
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "linkUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^$|^#[0-9a-fA-F]{6}$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["blockId", "kind", "value", "updatedBy", "updatedAt"]
+    },
+    "CmsCourse": {
+      "title": "CmsCourse",
+      "description": "Public homepage course card managed by Admin CMS.",
+      "type": "object",
+      "properties": {
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "badge": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "duration": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 600
+        },
+        "features": {
+          "type": "array",
+          "maxLength": 8
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "ctaLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "ctaUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "accentColor": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^$|^#[0-9a-fA-F]{6}$"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["courseId", "title", "description", "features", "ctaLabel", "ctaUrl", "sortOrder", "visible", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted Admin allowlist entry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact form inquiries; publicly creatable with strict validation, readable/manageable only by verified Admins."
+    },
+    "/registered_users/{userId}": {
+      "schema": { "$ref": "#/entities/RegisteredUser" },
+      "description": "Firebase authenticated users synced on sign-in; readable by self or verified Admin."
+    },
+    "/cms_content/{blockId}": {
+      "schema": { "$ref": "#/entities/CmsBlock" },
+      "description": "Publicly readable homepage CMS overrides editable only by verified Admins."
+    },
+    "/cms_courses/{courseId}": {
+      "schema": { "$ref": "#/entities/CmsCourse" },
+      "description": "Publicly readable course catalog entries editable only by verified Admins."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role registry readable/writable only by verified Admins."
+    }
+  }
+}
